@@ -1,6 +1,8 @@
 import html
+import multiprocessing
 import re
 import shutil
+import threading
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -10,10 +12,9 @@ import requests
 import wx
 import wx.dataview as dv
 import wx.grid
-import wx.lib.scrolledpanel
 import wx.stc as stc
 from wx import ToolBarToolBase
-from wx._core import StatusBar, ToolBar
+from wx._core import StatusBar, ToolBar, MouseEvent
 from wx.svg import SVGimage
 
 from Constants import Constants
@@ -27,20 +28,18 @@ from Containers.Word import Word
 from Dialogs.AboutDialog import AboutDialog
 from Dialogs.LLMConfigDialog import LLMConfigDialog
 from Dialogs.NotesEditorDialog import NotesEditorDialog
-from Dialogs.SaveLoadWaitDialog import SavingWaitDialog
 from Dialogs.WordInfoDialog import WordInfoDialog
 from Dialogs.WordListEditDialog import WordListEditDialog
 from Resources.Fetch import Fetch
 from Threads.LLMThread import LLMThread
-from Threads.LoadFileThread import LoadFileThread
-from Threads.SaveFileThread import SaveFileThread
-# from Threads.SaveFileThread1 import SaveFileThread
-from Threads.StatisticsThread import StatisticsThread
-from Threads.WordDataThread import WordDataThread
+from Threads.LoadFileProcess import LoadFileProcess
+from Threads.SaveFileProcess import SaveFileProcess
+from Threads.StatisticsProcess import StatisticsProcess
+from Threads.WordDataProcess import WordDataProcess
 from Tools.Config import Config
 
 
-# todo spell check
+# todo inspect code
 
 class MainFrame(wx.Frame):
     """
@@ -54,6 +53,7 @@ class MainFrame(wx.Frame):
         super(MainFrame, self).__init__(None, title=Strings.app_title.format(Strings.status_no_document))
 
         self._current_document: Document | None = None
+        # Ready is set to True when the editor is enabled.
         self._ready: bool = False
 
         self._main_text_field: stc.StyledTextCtrl | None = None
@@ -159,6 +159,7 @@ class MainFrame(wx.Frame):
         # Init layout:
         self.SetIcon(wx.Icon(Fetch.get_resource_path('icon.ico'), wx.BITMAP_TYPE_ICO))
         self._init_menu_bar()
+        self._init_main_layout()
         self._init_tool_bar()
         self._init_main_layout()
         self._init_status_bar()

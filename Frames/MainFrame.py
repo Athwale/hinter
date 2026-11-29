@@ -112,6 +112,10 @@ class MainFrame(wx.Frame):
         self._id_clear_yellow_marks = wx.NewId()
         self._id_unselect_all_list = wx.NewId()
         self._id_auto_select_list = wx.NewId()
+        self._id_tests = wx.NewId()
+        self._id_mark = wx.NewId()
+        self._id_unmark = wx.NewId()
+        self._id_info = wx.NewId()
         self._id_synonym_ids = []
 
         # Marker IDs
@@ -869,6 +873,44 @@ class MainFrame(wx.Frame):
                 menu.Append(self._id_llm_synonym, Strings.menu_item_synonym_llm)
                 self.Bind(wx.EVT_MENU, self._on_context_menu_text_handler, id=self._id_llm_synonym)
 
+                colorize_tool: ToolBarToolBase = self._toolbar.FindById(wx.ID_APPLY)
+                is_in_list = False
+                if colorize_tool.IsToggled():
+                    if selection in self._fitting_words:
+                        panel: ListItemPanel = self._fitting_words[selection]
+                        if panel.get_word_instance().has_indicator():
+                            mark_word = menu.Prepend(self._id_unmark, Strings.menu_item_toggle_word.format('Uncheck'))
+                            self.Bind(wx.EVT_MENU, self._on_context_menu_text_handler, id=self._id_unmark)
+                        else:
+                            if len(self._available_indicators) > 0:
+                                mark_word = menu.Prepend(self._id_mark, Strings.menu_item_toggle_word.format('Check'))
+                                self.Bind(wx.EVT_MENU, self._on_context_menu_text_handler, id=self._id_mark)
+                            else:
+                                menu.Prepend(self._id_mark, Strings.menu_item_depleted_indicators).Enable(False)
+                    else:
+                        menu.Prepend(self._id_mark, Strings.menu_item_word_unlisted).Enable(False)
+                try:
+                    info_string = Strings.label_repetitions.format(self._word_counts[selection.encode('utf-8')])
+                    if selection in self._current_document.get_ignored_words():
+                        info_string += ', Ignored'
+                    menu.Prepend(self._id_info, info_string).Enable(False)
+                except KeyError as _:
+                    menu.Prepend(self._id_info, Strings.status_calculating).Enable(False)
+
+        if selection in self._current_document.get_ignored_words() and self._side_word_list.IsEnabled():
+            ignore_del_item.Enable(True)
+            ignore_item.Enable(False)
+        else:
+            ignore_del_item.Enable(False)
+            ignore_item.Enable(True)
+
+        if selection in self._current_document.get_names() and self._side_word_list.IsEnabled():
+            name_del_item.Enable(True)
+            name_item.Enable(False)
+        else:
+            name_del_item.Enable(False)
+            name_item.Enable(True)
+
         copy_item.Enable(enable)
         ignore_item.Enable(self._side_word_list.IsEnabled())
         name_item.Enable(self._side_word_list.IsEnabled())
@@ -950,6 +992,14 @@ class MainFrame(wx.Frame):
                 self._input_text_field.AppendText(self._main_text_field.GetSelectedText())
                 self._input_text_field.SetFocus()
                 self._input_text_field.SelectNone()
+            elif event_id == self._id_mark:
+                panel: ListItemPanel = self._fitting_words[selection]
+                panel.set_checked(True)
+                self._word_list_handler(dv.DataViewEvent())
+            elif event_id == self._id_unmark:
+                panel: ListItemPanel = self._fitting_words[selection]
+                panel.set_checked(False)
+                self._word_list_handler(dv.DataViewEvent())
 
     # noinspection PyUnusedLocal
     def _focus_to_search_handler(self, event: wx.CommandEvent) -> None:

@@ -132,9 +132,12 @@ class MainFrame(wx.Frame):
 
         # Used for repeated word marking
         self._word_counts: Dict[bytes, int] = {}
-        self._spans_by_word: defaultdict[bytes, List[re.Match]] = defaultdict()
-        self._lines_by_word: defaultdict[bytes, List[int]] = defaultdict()
-        self._fitting_words: List[ListItemPanel] = []
+        self._spans_by_word: defaultdict[bytes, List[Tuple[int, int]]] = defaultdict(list)
+        self._lines_by_word: defaultdict[bytes, List[int]] = defaultdict(list)
+        self._fitting_words: Dict[str, ListItemPanel] = {}
+        self._list_words: List[bytes] = []
+        # List of panels displayed in the side panel. This is updated according to the list words above.
+        self._word_data: Dict[bytes, ListItemPanel] = {}
 
         self._notes_dialog: NotesEditorDialog | None = None
         self._notes_open: bool = False
@@ -427,6 +430,12 @@ class MainFrame(wx.Frame):
                                                                        shortHelp=Strings.menu_item_colorize)
         self._tools.append(colorize_tool)
 
+        tests_tool: wx.ToolBarToolBase = self._toolbar.AddTool(self._id_tests, Strings.menu_item_tests,
+                                                               self._scale_icon('tests.svg', Constants.icon_tool_width,
+                                                                                Constants.icon_tool_height),
+                                                               Strings.menu_item_tests_hint)
+        self._tools.append(tests_tool)
+
         log_tool: wx.ToolBarToolBase = self._toolbar.AddCheckTool(toolId=wx.ID_UP,
                                                                   label=Strings.menu_item_log_open,
                                                                   bitmap1=self._scale_icon('up.svg',
@@ -435,11 +444,24 @@ class MainFrame(wx.Frame):
                                                                   shortHelp=Strings.menu_item_log_hint)
         self._tools.append(log_tool)
 
+        clear_yellow_lines: wx.ToolBarToolBase = self._toolbar.AddTool(self._id_clear_yellow_marks,
+                                                                       Strings.menu_item_clear_yellow_marks,
+                                                                       self._scale_icon('yellow.svg',
+                                                                                        Constants.icon_tool_width,
+                                                                                        Constants.icon_tool_height),
+                                                                       Strings.menu_item_clear_yellow_marks_hint)
+        self._tools.append(clear_yellow_lines)
+
         mark_tool: wx.ToolBarToolBase = self._toolbar.AddTool(wx.ID_ADD, Strings.menu_item_mark,
                                                               self._scale_icon('mark.svg', Constants.icon_tool_width,
                                                                                Constants.icon_tool_height),
                                                               Strings.menu_item_mark_hint)
         self._tools.append(mark_tool)
+
+        self._coloring_spinner = wx.ActivityIndicator(self._toolbar, wx.ID_ANY, size=wx.Size(10, 10))
+        self._toolbar.AddControl(self._coloring_spinner, "")
+
+        self._toolbar.AddSeparator()
 
         notes_tool: wx.ToolBarToolBase = self._toolbar.AddTool(wx.ID_CONTEXT_HELP, Strings.menu_item_notes,
                                                                self._scale_icon('notes.svg', Constants.icon_tool_width,
@@ -1498,7 +1520,7 @@ class MainFrame(wx.Frame):
 
     def _apply_indicators(self) -> None:
         """
-        Apply indicators once the thread calculations are made.
+        Apply indicators once the process calculations are made.
         :return: None
         """
         assert self._current_document is not None
@@ -1509,22 +1531,31 @@ class MainFrame(wx.Frame):
         assert self._main_text_field is not None
         assert self._coloring_spinner is not None
         assert self._side_word_border_sizer is not None
+        assert self._panel_sort_a_z is not None
 
-        word_data: Dict[bytes, ListItemPanel] = self._current_document.get_word_marking_data()
         # Update or create word panels according to all words in the document.
         # This can not be done in a thread because it is calling a gui method and will segfault.
         # Word counts - Dictionary of words as bytes and the amount of each word.
         # Spans by word - Dictionary of words as bytes and a list of regex matches where the word is.
+        if len(self._word_data) != len(self._list_words):
+            words_to_remove = [w for w in self._word_data if w not in self._list_words]
+            for w in words_to_remove:
+                panel = self._word_data.pop(w)
+                self._side_word_list.del_item(panel)
+                if w.decode('utf-8') in self._selected_words:
+                    self._selected_words.remove(w.decode('utf-8'))
         for word, count in self._word_counts.items():
-            spans = self._spans_by_word[word]
-            panel = word_data.get(word)
+            word: bytes
+            spans: List[Tuple[int, int]] = self._spans_by_word[word]
+            panel = self._word_data.get(word)
             if panel is None:
                 new_panel = self._side_word_list.add_hidden_item(Word(word.decode('utf-8'), spans, count))
-                word_data[word] = new_panel
+                self._word_data[word] = new_panel
             else:
                 word_container = panel.get_word_instance()
                 word_container.set_spans(spans)
                 word_container.set_count(count)
+            self._list_words.append(word)
 
         repetition_limit = self._repetition_selector.GetValue()
         length_min_limit = self._min_repeated_word_length_selector.GetValue()
@@ -1532,7 +1563,7 @@ class MainFrame(wx.Frame):
 
         # Filter the words that fit the marking criteria to a new list and work on that.
         self._fitting_words.clear()
-        for panel in word_data.values():
+        for panel in self._word_data.values():
             panel: ListItemPanel
             word_instance: Word = panel.get_word_instance()
             word: str = word_instance.get_word()
@@ -1541,13 +1572,16 @@ class MainFrame(wx.Frame):
                 if word not in self._current_document.get_ignored_words():
                     if word in self._selected_words:
                         panel.set_checked(True)
-                    self._fitting_words.append(panel)
+                    self._fitting_words[word] = panel
+                else:
+                    # Return ignored word's indicator.
+                    self._return_indicator_to_magazine(panel)
+                    panel.set_checked(False)
+                    if word in self._selected_words:
+                        self._selected_words.remove(word)
             else:
                 # Return indicator to magazine, reset word to unselected if it does not fit filters.
-                indicator = word_instance.get_indicator()
-                word_instance.clear_indicator()
-                if indicator > -1:
-                    self._available_indicators.add(indicator)
+                self._return_indicator_to_magazine(panel)
                 panel.set_checked(False)
                 if word in self._selected_words:
                     self._selected_words.remove(word)
@@ -1555,22 +1589,38 @@ class MainFrame(wx.Frame):
         # Assign indicators to filtered words.
         # The tool is running for the first time, assign indicators to everything top down.
         # Sort the words from the highest number of repetitions down.
+        # Reruns when autoselect button is used in the list.
+        saved_selection: Set[str] = self._current_document.get_checked_words()
         if self._coloring_tool_off and not self._last_selected_words:
-            for w in sorted(self._fitting_words, reverse=True):
+            for w in sorted(list(self._fitting_words.values()), reverse=True):
                 w: ListItemPanel
-                word_instance = w.get_word_instance()
+                word_instance: Word = w.get_word_instance()
                 if not word_instance.has_indicator():
                     if len(self._available_indicators) > 0:
-                        word_instance.set_indicator(self._available_indicators.pop())
+                        if saved_selection:
+                            if word_instance.get_word() not in saved_selection:
+                                # Restore only saved selected words. Skip words not in saved selection.
+                                continue
+                        # Without saved selection just assign indicators to as much as possible top down.
+                        indicator = self._available_indicators.pop()
+                        word_instance.set_indicator(indicator,
+                                                    self._main_text_field.IndicatorGetForeground(indicator),
+                                                    self._main_text_field.IndicatorGetAlpha(indicator))
                         self._selected_words.append(word_instance.get_word())
-                        # Indicate that the tool has run before and we should not reassign indicators to everything.
                         self._last_selected_words = True
                         w.set_checked(True)
+            if saved_selection:
+                # Destroy saved checked words after first use. And only trigger exit save if no selected words have been
+                # saved in the document before.
+                self._current_document.clear_checked_words()
+            else:
+                self._current_document.set_checked_words(set())
 
         # Fill/Update word list.
         self._side_word_list.clear_list()
         # Fill only once when the tool runs the first time.
-        self._side_word_list.add_items(self._fitting_words)
+        self._side_word_list.add_items(list(self._fitting_words.values()),
+                                       alphabetical=self._panel_sort_a_z.GetValue())
         self._coloring_tool_off = False
         if self._available_indicators:
             # We have some spare indicators, enable all checkboxes.
@@ -1579,18 +1629,11 @@ class MainFrame(wx.Frame):
                 if not item.is_enabled():
                     item.set_enabled(True)
         else:
-            if self._available_indicators:
-                # We have some spare indicators, enable all checkboxes.
-                for item in self._side_word_list.GetChildren():
-                    item: ListItemPanel
-                    if not item.is_enabled():
-                        item.set_enabled(True)
-            else:
-                # Disable extra checkboxes.
-                for item in self._side_word_list.GetChildren():
-                    item: ListItemPanel
-                    has_indicator = item.get_word_instance().has_indicator()
-                    item.set_enabled(has_indicator)
+            # Disable extra checkboxes.
+            for item in self._side_word_list.GetChildren():
+                item: ListItemPanel
+                has_indicator = item.get_word_instance().has_indicator()
+                item.set_enabled(has_indicator)
 
         self._side_word_border_sizer.GetStaticBox().SetLabel(Strings.label_words.format(len(self._fitting_words)))
         self._display_indicators()
@@ -1608,38 +1651,40 @@ class MainFrame(wx.Frame):
 
         # Display indicators.
         visible_start, visible_end = self._clear_visible_range_indicators()
-        for w in self._fitting_words:
+        for w in self._fitting_words.values():
             w: ListItemPanel
             word_instance = w.get_word_instance()
             if word_instance.has_indicator() and w.is_checked():
-                indicator = word_instance.get_indicator()
+                indicator = word_instance.get_indicator()[0]
                 locations = word_instance.get_spans()
                 for word_span in locations:
                     word_span: re.Match
-                    if visible_start <= word_span.span()[0] <= visible_end:
+                    if visible_start <= word_span[0] <= visible_end:
                         # Only apply indicator if the word starts inside the visible text on screen
                         self._main_text_field.SetIndicatorCurrent(indicator)
-                        self._main_text_field.IndicatorFillRange(word_span.span()[0],
-                                                                 word_span.span()[1] - word_span.span()[0])
+                        self._main_text_field.IndicatorFillRange(word_span[0],
+                                                                 word_span[1] - word_span[0])
 
     def _clear_visible_range_indicators(self) -> tuple[int, int]:
         """
         Clear all indicators in the range of lines the user can see.
-        :return: (visible_start, visible_ent) as character positions in the window.
+        :return: (visible_start, visible_end) as character positions in the window.
         """
         assert self._main_text_field is not None
 
-        # Get the span of text currently visible to the user. DocLineFromVisible corrects for shift by word wrap.
+        # Translate display lines to document lines
         first_display_line = self._main_text_field.DocLineFromVisible(self._main_text_field.GetFirstVisibleLine())
-        last_display_line = first_display_line + self._main_text_field.LinesOnScreen()
-        visible_start = self._main_text_field.PositionFromLine(first_display_line)
-        visible_end = self._main_text_field.GetLineEndPosition(last_display_line)
+        last_display_line = self._main_text_field.DocLineFromVisible(self._main_text_field.GetFirstVisibleLine() +
+                                                                     self._main_text_field.LinesOnScreen())
+        visible_start_pos = self._main_text_field.PositionFromLine(first_display_line)
+        visible_end_pos = self._main_text_field.GetLineEndPosition(last_display_line)
 
-        # Clear indicators in visible range before reapplying. We always have 0-31 (32 indicators).
+        # Clear indicators in visible range (0-31 -> 32 indicators)
+        clear_length = visible_end_pos - visible_start_pos
         for indicator in range(32):
             self._main_text_field.SetIndicatorCurrent(indicator)
-            self._main_text_field.IndicatorClearRange(visible_start, visible_end)
-        return visible_start, visible_end
+            self._main_text_field.IndicatorClearRange(visible_start_pos, clear_length)
+        return visible_start_pos, visible_end_pos
 
     # noinspection PyUnusedLocal
     def _main_text_field_key_handler(self, event: stc.StyledTextEvent) -> None:

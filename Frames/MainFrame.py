@@ -145,11 +145,6 @@ class MainFrame(wx.Frame):
         self._found_words: List[tuple[tuple[int, int], int]] = []
         self._found_last_index = 0
 
-        self._waiting_dialog: SavingWaitDialog = SavingWaitDialog(self)
-
-        self._statistics_thread: StatisticsThread | None = None
-        self._word_data_thread: WordDataThread | None = None
-
         self._llm_thread: LLMThread | None = None
         self._statistics_timer = wx.Timer(self)
         self.Bind(wx.EVT_TIMER, self._on_statistics_timer_handler, self._statistics_timer)
@@ -168,7 +163,6 @@ class MainFrame(wx.Frame):
         self._init_menu_bar()
         self._init_main_layout()
         self._init_tool_bar()
-        self._init_main_layout()
         self._init_status_bar()
         self._init_styles()
         self._disable_editor()
@@ -203,7 +197,7 @@ class MainFrame(wx.Frame):
             self._show_error_ok_dialog(Strings.err_config_file)
         self.SetMinClientSize(Constants.main_window_size)
 
-    # Layout ---------------------------------------------------------------------------------------------------------------
+    # Layout -----------------------------------------------------------------------------------------------------------
     def _init_menu_bar(self) -> None:
         """
         Menu bar initialization.
@@ -520,7 +514,39 @@ class MainFrame(wx.Frame):
         self._splitter.SetSashPosition(self.GetSize().height)
         self._splitter.SetSashGravity(0.5)
 
-        self._repetition_selector = wx.SpinCtrl(top_panel, id=wx.ID_ANY,
+        coloring_repetitions_box = wx.StaticBoxSizer(wx.HORIZONTAL, top_panel, Strings.label_coloring_box_rep)
+        font = coloring_repetitions_box.GetStaticBox().GetFont()
+        font.SetPointSize(Constants.static_box_font_size)
+        coloring_repetitions_box.GetStaticBox().SetFont(font)
+
+        coloring_len_min_box = wx.StaticBoxSizer(wx.HORIZONTAL, top_panel, Strings.label_coloring_box_min_len)
+        font = coloring_len_min_box.GetStaticBox().GetFont()
+        font.SetPointSize(Constants.static_box_font_size)
+        coloring_len_min_box.GetStaticBox().SetFont(font)
+
+        coloring_len_max_box = wx.StaticBoxSizer(wx.HORIZONTAL, top_panel, Strings.label_coloring_box_max_len)
+        font = coloring_len_max_box.GetStaticBox().GetFont()
+        font.SetPointSize(Constants.static_box_font_size)
+        coloring_len_max_box.GetStaticBox().SetFont(font)
+
+        line_distance_box = wx.StaticBoxSizer(wx.HORIZONTAL, top_panel, Strings.label_line_distance)
+        font = line_distance_box.GetStaticBox().GetFont()
+        font.SetPointSize(Constants.static_box_font_size)
+        line_distance_box.GetStaticBox().SetFont(font)
+
+        search_box = wx.StaticBoxSizer(wx.HORIZONTAL, top_panel, Strings.label_search_box)
+        search_box.SetMinSize(width=350, height=-1)
+        font = search_box.GetStaticBox().GetFont()
+        font.SetPointSize(Constants.static_box_font_size)
+        search_box.GetStaticBox().SetFont(font)
+
+        panel_box = wx.StaticBoxSizer(wx.HORIZONTAL, top_panel, Strings.label_side_panel)
+        panel_box.SetMinSize(width=350, height=-1)
+        font = panel_box.GetStaticBox().GetFont()
+        font.SetPointSize(Constants.static_box_font_size)
+        panel_box.GetStaticBox().SetFont(font)
+
+        self._repetition_selector = wx.SpinCtrl(coloring_repetitions_box.GetStaticBox(), id=wx.ID_ANY,
                                                 value=str(Constants.config_min_repetitions_default),
                                                 style=wx.SP_ARROW_KEYS,
                                                 size=wx.Size(120, -1),
@@ -528,7 +554,7 @@ class MainFrame(wx.Frame):
                                                 max=Constants.config_max_repetitions,
                                                 initial=Constants.config_min_repetitions_default)
 
-        self._min_repeated_word_length_selector = wx.SpinCtrl(top_panel, id=wx.ID_ANY,
+        self._min_repeated_word_length_selector = wx.SpinCtrl(coloring_len_min_box.GetStaticBox(), id=wx.ID_ANY,
                                                               value=str(Constants.config_min_repetitions_default),
                                                               style=wx.SP_ARROW_KEYS,
                                                               size=wx.Size(120, -1),
@@ -536,7 +562,7 @@ class MainFrame(wx.Frame):
                                                               max=Constants.config_max_len,
                                                               initial=Constants.config_min_len_default)
 
-        self._max_repeated_word_length_selector = wx.SpinCtrl(top_panel, id=wx.ID_ANY,
+        self._max_repeated_word_length_selector = wx.SpinCtrl(coloring_len_max_box.GetStaticBox(), id=wx.ID_ANY,
                                                               value=str(Constants.config_max_len),
                                                               style=wx.SP_ARROW_KEYS,
                                                               size=wx.Size(120, -1),
@@ -544,7 +570,7 @@ class MainFrame(wx.Frame):
                                                               max=Constants.config_max_len,
                                                               initial=Constants.config_max_len)
 
-        self._line_distance_selector = wx.SpinCtrl(top_panel, id=wx.ID_ANY,
+        self._line_distance_selector = wx.SpinCtrl(line_distance_box.GetStaticBox(), id=wx.ID_ANY,
                                                    value=str(Constants.config_line_distance_default),
                                                    style=wx.SP_ARROW_KEYS,
                                                    size=wx.Size(120, -1),
@@ -552,9 +578,10 @@ class MainFrame(wx.Frame):
                                                    max=Constants.config_line_distance_max,
                                                    initial=Constants.config_line_distance_default)
 
-        self._search_text_field = wx.TextCtrl(top_panel, style=wx.TE_PROCESS_ENTER)
-        self._search_button_up = wx.BitmapButton(top_panel, -1, wx.BitmapBundle(wx.ArtProvider.GetBitmap(wx.ART_GO_UP)))
-        self._search_button_down = wx.BitmapButton(top_panel, -1,
+        self._search_text_field = wx.TextCtrl(search_box.GetStaticBox(), style=wx.TE_PROCESS_ENTER)
+        self._search_button_up = wx.BitmapButton(search_box.GetStaticBox(), -1,
+                                                 wx.BitmapBundle(wx.ArtProvider.GetBitmap(wx.ART_GO_UP)))
+        self._search_button_down = wx.BitmapButton(search_box.GetStaticBox(), -1,
                                                    wx.BitmapBundle(wx.ArtProvider.GetBitmap(wx.ART_GO_DOWN)))
         self._search_button_cancel = wx.BitmapButton(search_box.GetStaticBox(), -1,
                                                      wx.BitmapBundle(wx.ArtProvider.GetBitmap(wx.ART_CLOSE)))

@@ -974,6 +974,55 @@ class MainFrame(wx.Frame):
         self.PopupMenu(menu)
         menu.Destroy()
 
+    def _middle_click_paste_handler(self, event: MouseEvent) -> None:
+        """
+        Handle and sanitize Linux middle click paste.
+        :param event:
+        :return: None
+        """
+        assert self._main_text_field is not None
+
+        clip = wx.Clipboard.Get()
+        if not clip:
+            # Pasting wrong characters could break the document, deny middle click paste to be safe.
+            return
+
+        # Switch clipboard to primary selection and back up previous state.
+        was_primary = clip.IsUsingPrimarySelection()
+        clip.UsePrimarySelection(True)
+        text = ""
+        try:
+            if clip.Open():
+                data = wx.TextDataObject()
+                if clip.GetData(data):
+                    text = data.GetText()
+                clip.Close()
+        finally:
+            clip.UsePrimarySelection(was_primary)
+        if not text:
+            return
+        # Move caret to the click position and paste there.
+        pos = self._main_text_field.PositionFromPoint(event.GetPosition())
+        if pos != stc.STC_INVALID_POSITION:
+            self._main_text_field.GotoPos(pos)
+        else:
+            return
+        self._main_text_field.BeginUndoAction()
+        try:
+            self._main_text_field.ReplaceSelection(text.translate(Constants.invisible_chars))
+        finally:
+            self._main_text_field.EndUndoAction()
+
+    @staticmethod
+    def _paste_handler(event: stc.StyledTextEvent) -> None:
+        """
+        Handle text pasted into the main text area. Remove invisible characters that break the control.
+        :param event: Used to get the text.
+        :return: None
+        """
+        event.SetString(event.GetText().translate(Constants.invisible_chars))
+        event.Skip()
+
     def _on_context_menu_text_handler(self, event: wx.CommandEvent) -> None:
         """
         Handle clicks on the text area context menu buttons.

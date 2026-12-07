@@ -834,7 +834,6 @@ class MainFrame(wx.Frame):
         self._main_text_field.MarkerDefine(self._marker_yellow_line, stc.STC_MARK_BACKGROUND, background="YELLOW")
 
     # Handlers ---------------------------------------------------------------------------------------------------------
-    # noinspection PyUnusedLocal
     def _on_main_text_right_click(self, event: wx.ContextMenuEvent) -> None:
         """
         Create anc display the context pop up menu.
@@ -844,6 +843,7 @@ class MainFrame(wx.Frame):
         assert self._main_text_field is not None
         assert self._current_document is not None
         assert self._side_word_list is not None
+        assert self._toolbar is not None
 
         self._main_text_field.TargetFromSelection()
         self._highlight_current_line()
@@ -857,6 +857,7 @@ class MainFrame(wx.Frame):
             self._main_text_field.SetSelection(word_start, word_end)
 
         menu = wx.Menu()
+        menu.AppendSeparator()
         mark_line = menu.Append(wx.ID_ADD, Strings.menu_item_toggle_mark)
         self.Bind(wx.EVT_MENU, self._mark_line_red_handler, id=wx.ID_ADD)
         menu.AppendSeparator()
@@ -870,15 +871,13 @@ class MainFrame(wx.Frame):
 
         ignore_item = menu.Append(self._id_add_ignore, Strings.menu_item_add_ignored)
         self.Bind(wx.EVT_MENU, self._on_context_menu_text_handler, id=self._id_add_ignore)
-
-        name_item = menu.Append(self._id_add_names, Strings.menu_item_add_name)
-        self.Bind(wx.EVT_MENU, self._on_context_menu_text_handler, id=self._id_add_names)
-
-        menu.AppendSeparator()
-
         ignore_del_item = menu.Append(self._id_del_ignore, Strings.menu_item_del_ignored)
         self.Bind(wx.EVT_MENU, self._on_context_menu_text_handler, id=self._id_del_ignore)
 
+        menu.AppendSeparator()
+
+        name_item = menu.Append(self._id_add_names, Strings.menu_item_add_name)
+        self.Bind(wx.EVT_MENU, self._on_context_menu_text_handler, id=self._id_add_names)
         name_del_item = menu.Append(self._id_del_names, Strings.menu_item_del_name)
         self.Bind(wx.EVT_MENU, self._on_context_menu_text_handler, id=self._id_del_names)
 
@@ -900,9 +899,9 @@ class MainFrame(wx.Frame):
                     enable = False
                     break
 
+        selection = self._sanitized_selection()
         if enable:
             submenu = wx.Menu()
-            selection = self._sanitized_selection()
             if selection:
                 synonyms = self._current_document.find_synonyms(selection)
                 self._id_synonym_ids.clear()
@@ -916,23 +915,21 @@ class MainFrame(wx.Frame):
                     menu.AppendSubMenu(submenu, Strings.menu_item_synonym)
                 else:
                     # Append a fake disabled synonym button.
-                    synonyms_item = menu.Append(wx.ID_ANY, Strings.menu_item_synonym)
-                    synonyms_item.Enable(False)
+                    menu.Append(wx.ID_ANY, Strings.menu_item_synonym).Enable(False)
 
                 menu.Append(self._id_llm_synonym, Strings.menu_item_synonym_llm)
                 self.Bind(wx.EVT_MENU, self._on_context_menu_text_handler, id=self._id_llm_synonym)
 
                 colorize_tool: ToolBarToolBase = self._toolbar.FindById(wx.ID_APPLY)
-                is_in_list = False
                 if colorize_tool.IsToggled():
                     if selection in self._fitting_words:
                         panel: ListItemPanel = self._fitting_words[selection]
                         if panel.get_word_instance().has_indicator():
-                            mark_word = menu.Prepend(self._id_unmark, Strings.menu_item_toggle_word.format('Uncheck'))
+                            menu.Prepend(self._id_unmark, Strings.menu_item_toggle_word.format('Uncheck'))
                             self.Bind(wx.EVT_MENU, self._on_context_menu_text_handler, id=self._id_unmark)
                         else:
                             if len(self._available_indicators) > 0:
-                                mark_word = menu.Prepend(self._id_mark, Strings.menu_item_toggle_word.format('Check'))
+                                menu.Prepend(self._id_mark, Strings.menu_item_toggle_word.format('Check'))
                                 self.Bind(wx.EVT_MENU, self._on_context_menu_text_handler, id=self._id_mark)
                             else:
                                 menu.Prepend(self._id_mark, Strings.menu_item_depleted_indicators).Enable(False)
@@ -961,11 +958,7 @@ class MainFrame(wx.Frame):
             name_item.Enable(True)
 
         copy_item.Enable(enable)
-        ignore_item.Enable(self._side_word_list.IsEnabled())
-        name_item.Enable(self._side_word_list.IsEnabled())
         limits_item.Enable(self._side_word_list.IsEnabled())
-        ignore_del_item.Enable(self._side_word_list.IsEnabled())
-        name_del_item.Enable(self._side_word_list.IsEnabled())
 
         undo_item.Enable(self._main_text_field.CanUndo())
         redo_item.Enable(self._main_text_field.CanRedo())

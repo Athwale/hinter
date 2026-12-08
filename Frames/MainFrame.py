@@ -348,6 +348,7 @@ class MainFrame(wx.Frame):
         self.Bind(wx.EVT_MENU, self._clear_red_marks_handler, tools_menu_item_clear_red_marks)
         self.Bind(wx.EVT_MENU, self._clear_yellow_marks_handler, tools_menu_item_clear_yellow_marks)
         self.Bind(wx.EVT_MENU, self._notes_open_handler, tools_menu_item_notes)
+        self.Bind(wx.EVT_MENU, self._save_file_handler, tools_menu_item_tests)
 
         # About menu:
         self.Bind(wx.EVT_MENU, self._about_handler, about_menu_item_about)
@@ -594,6 +595,7 @@ class MainFrame(wx.Frame):
         self._main_text_field = stc.StyledTextCtrl(top_panel, style=wx.TE_MULTILINE)
         assert self._main_text_field is not None
 
+        self._main_text_field.SetLexer(wx.stc.STC_LEX_NULL)
         self._main_text_field.SetWrapMode(1)
         self._main_text_field.SetCodePage(wx.stc.STC_CP_UTF8)
         self._main_text_field.SetMarginType(1, wx.stc.STC_MARGIN_NUMBER)
@@ -609,15 +611,15 @@ class MainFrame(wx.Frame):
         self._ai_spinner = wx.ActivityIndicator(bottom_panel, wx.ID_ANY, size=wx.Size(20, 20))
 
         # Initialize word list:
-        self._side_word_list = SidePanel(self)
+        self._side_word_border_sizer = wx.StaticBoxSizer(wx.VERTICAL, self, Strings.label_words.format('0'))
+        assert self._side_word_border_sizer is not None
+        self._side_word_list = SidePanel(self._side_word_border_sizer.GetStaticBox())
         self._unselect_words = wx.Button(self, self._id_unselect_all_list, Strings.label_unselect_all_words,
                                          size=wx.Size(110, 20))
         self._auto_select_words = wx.Button(self, self._id_auto_select_list, Strings.label_auto_select_words,
                                             size=wx.Size(110, 20))
         assert self._side_word_list is not None
-        self._side_word_border_sizer = wx.StaticBoxSizer(wx.VERTICAL, self, Strings.label_words.format('0'))
         button_sizer = wx.BoxSizer(wx.HORIZONTAL)
-        assert self._side_word_border_sizer is not None
         assert self._unselect_words is not None
         assert self._auto_select_words is not None
         font = self._side_word_border_sizer.GetStaticBox().GetFont()
@@ -633,32 +635,6 @@ class MainFrame(wx.Frame):
         self.Bind(wx.EVT_MENU, self._focus_to_search_handler, id=new_id)
         accel_tbl = wx.AcceleratorTable([(wx.ACCEL_CTRL, ord('F'), new_id)])
         self.SetAcceleratorTable(accel_tbl)
-
-        coloring_repetitions_box = wx.StaticBoxSizer(wx.HORIZONTAL, top_panel, Strings.label_coloring_box_rep)
-        font = coloring_repetitions_box.GetStaticBox().GetFont()
-        font.SetPointSize(Constants.static_box_font_size)
-        coloring_repetitions_box.GetStaticBox().SetFont(font)
-
-        coloring_len_min_box = wx.StaticBoxSizer(wx.HORIZONTAL, top_panel, Strings.label_coloring_box_min_len)
-        font = coloring_len_min_box.GetStaticBox().GetFont()
-        font.SetPointSize(Constants.static_box_font_size)
-        coloring_len_min_box.GetStaticBox().SetFont(font)
-
-        coloring_len_max_box = wx.StaticBoxSizer(wx.HORIZONTAL, top_panel, Strings.label_coloring_box_max_len)
-        font = coloring_len_max_box.GetStaticBox().GetFont()
-        font.SetPointSize(Constants.static_box_font_size)
-        coloring_len_max_box.GetStaticBox().SetFont(font)
-
-        line_distance_box = wx.StaticBoxSizer(wx.HORIZONTAL, top_panel, Strings.label_line_distance)
-        font = line_distance_box.GetStaticBox().GetFont()
-        font.SetPointSize(Constants.static_box_font_size)
-        line_distance_box.GetStaticBox().SetFont(font)
-
-        search_box = wx.StaticBoxSizer(wx.HORIZONTAL, top_panel, Strings.label_search_box)
-        search_box.SetMinSize(width=350, height=-1)
-        font = search_box.GetStaticBox().GetFont()
-        font.SetPointSize(Constants.static_box_font_size)
-        search_box.GetStaticBox().SetFont(font)
 
         assert self._main_text_field is not None
         assert self._repetition_selector is not None
@@ -691,6 +667,7 @@ class MainFrame(wx.Frame):
 
         self.Bind(wx.EVT_BUTTON, self._search_up_handler, self._search_button_up)
         self.Bind(wx.EVT_BUTTON, self._search_down_handler, self._search_button_down)
+        self.Bind(wx.EVT_BUTTON, self._search_cancel_handler, self._search_button_cancel)
 
         self.Bind(wx.EVT_BUTTON, self._list_buttons_handler, self._unselect_words)
         self.Bind(wx.EVT_BUTTON, self._list_buttons_handler, self._auto_select_words)
@@ -701,7 +678,11 @@ class MainFrame(wx.Frame):
         self.Bind(wx.EVT_CONTEXT_MENU, self._on_main_text_right_click, self._main_text_field)
         self.Bind(wx.EVT_MENU, lambda _on_copy: self._main_text_field.Copy(), id=wx.ID_COPY)
         self.Bind(wx.EVT_MENU, lambda _on_paste: self._main_text_field.Paste(), id=wx.ID_PASTE)
-        self.Bind(wx.EVT_MENU, lambda _on_select_all: self._main_text_field.SelectAll(), id=wx.ID_SELECTALL)
+        self.Bind(wx.EVT_MENU, lambda _on_select_all: self._main_text_field.SelectAll(),
+                  id=wx.ID_SELECTALL)
+
+        self.Bind(stc.EVT_STC_CLIPBOARD_PASTE, self._paste_handler, self._main_text_field)
+        self._main_text_field.Bind(wx.EVT_MIDDLE_UP, self._middle_click_paste_handler)
 
         self.Bind(wx.EVT_TEXT_ENTER, self._llm_input_field_send_handler, self._input_text_field)
         self._input_text_field.Bind(wx.EVT_KEY_DOWN, self._llm_input_field_key_handler)

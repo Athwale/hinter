@@ -1021,7 +1021,7 @@ class MainFrame(wx.Frame):
                     self._current_document.set_modified(True)
                     self._apply_indicators_handler(event)
                     self.post_message(Strings.msg_added_ignored.format(selection), Constants.msg_info)
-            if event_id == self._id_del_ignore:
+            elif event_id == self._id_del_ignore:
                 words = self._current_document.get_ignored_words()
                 try:
                     words.remove(selection)
@@ -1030,14 +1030,15 @@ class MainFrame(wx.Frame):
                     return
                 self._set_status_text(Strings.status_ignored.format(len(self._current_document.get_ignored_words())), 2)
                 self._current_document.set_modified(True)
+                self._apply_indicators_handler(event)
                 self.post_message(Strings.msg_removed_ignored.format(selection), Constants.msg_info)
-            if event_id == self._id_add_names:
+            elif event_id == self._id_add_names:
                 words = self._current_document.get_names()
                 if selection not in words:
                     words.add(selection)
                     self._current_document.set_modified(True)
                     self.post_message(Strings.msg_added_names.format(selection), Constants.msg_info)
-            if event_id == self._id_del_names:
+            elif event_id == self._id_del_names:
                 words = self._current_document.get_names()
                 try:
                     words.remove(selection)
@@ -1045,7 +1046,7 @@ class MainFrame(wx.Frame):
                     return
                 self._current_document.set_modified(True)
                 self.post_message(Strings.msg_removed_names.format(selection), Constants.msg_info)
-            if event_id in self._id_synonym_ids:
+            elif event_id in self._id_synonym_ids:
                 # Replace with synonym.
                 item_id = event.GetId()
                 menu = event.GetEventObject()
@@ -1053,14 +1054,14 @@ class MainFrame(wx.Frame):
                 menu_item = menu.FindItemById(item_id)
                 item_text = menu_item.GetItemLabelText()
                 self._main_text_field.ReplaceSelection(item_text)
-            if event_id == self._id_limits:
+            elif event_id == self._id_limits:
                 self._max_repeated_word_length_selector.SetValue(len(selection))
                 self._min_repeated_word_length_selector.SetValue(len(selection))
                 self._handle_indicator_limits_selector_handler(event)
-            if event_id == self._id_llm_synonym:
+            elif event_id == self._id_llm_synonym:
                 self._input_text_field.SetValue(Strings.llm_ask_synonym.format(selection))
                 self._llm_input_field_send_handler(event)
-            if event_id == self._id_llm_copy:
+            elif event_id == self._id_llm_copy:
                 self._input_text_field.AppendText(self._main_text_field.GetSelectedText())
                 self._input_text_field.SetFocus()
                 self._input_text_field.SelectNone()
@@ -1098,10 +1099,9 @@ class MainFrame(wx.Frame):
         self._max_repeated_word_length_selector.SetValue(Constants.config_max_len)
         self._apply_indicators_handler(event)
 
-    # noinspection PyUnusedLocal
     def _search_handler(self, event: wx.CommandEvent) -> None:
         """
-        Undo last change.
+        Search field handler.
         :param event: Not used
         :return: None
         """
@@ -1212,7 +1212,6 @@ class MainFrame(wx.Frame):
         self._main_text_field.Undo()
         self._main_text_field.Refresh()
 
-    # noinspection PyUnusedLocal
     def _redo_handler(self, event: wx.CommandEvent) -> None:
         """
         Redo last change.
@@ -1244,7 +1243,6 @@ class MainFrame(wx.Frame):
         if self._current_document.is_modified():
             self._set_title_modified()
 
-    # noinspection PyUnusedLocal
     def _llm_input_field_key_handler(self, event: wx.KeyEvent) -> None:
         """
         Scroll through llm chat input history.
@@ -1268,7 +1266,6 @@ class MainFrame(wx.Frame):
             self._llm_history_index = Constants.llm_history_size - 1
             event.Skip()
 
-    # noinspection PyUnusedLocal
     def _llm_input_field_send_handler(self, event: wx.CommandEvent) -> None:
         """
         Send message to LLM.
@@ -1299,7 +1296,6 @@ class MainFrame(wx.Frame):
                                              self._config.get_llm_verbosity()[1])
                 self._input_text_field.Clear()
 
-    # noinspection PyUnusedLocal
     def _llm_config_handler(self, event: wx.CommandEvent) -> None:
         """
         Open a dialog for LLM configuration.
@@ -1312,7 +1308,6 @@ class MainFrame(wx.Frame):
                           Constants.msg_info)
         self._test_llm_connection()
 
-    # noinspection PyUnusedLocal
     def _notes_open_handler(self, event: wx.CommandEvent) -> None:
         """
         Open a notes edit dialog.
@@ -1334,7 +1329,6 @@ class MainFrame(wx.Frame):
         """
         self._notes_open = False
 
-    # noinspection PyUnusedLocal
     def _notes_changed_handler(self, event: wx.CommandEvent) -> None:
         """
         Process the notes changing in the dialog.
@@ -1346,7 +1340,6 @@ class MainFrame(wx.Frame):
         self._current_document.set_modified(True)
         self._set_title_modified()
 
-    # noinspection PyUnusedLocal
     def _llm_test_handler(self, event: wx.CommandEvent) -> None:
         """
         Try connecting to the LLM and print into log.
@@ -1355,7 +1348,6 @@ class MainFrame(wx.Frame):
         """
         self._test_llm_connection()
 
-    # noinspection PyUnusedLocal
     def _new_file_handler(self, event: wx.CommandEvent) -> None:
         """
         Create a new empty file.
@@ -1374,7 +1366,6 @@ class MainFrame(wx.Frame):
             shutil.copy(Path(Fetch.get_resource_path('template.html')), location)
             self._load_document(Path(location))
 
-    # noinspection PyUnusedLocal
     def _info_word_counts_handler(self, event: wx.CommandEvent) -> None:
         """
         Show a dialog with information about word counts.
@@ -1383,9 +1374,6 @@ class MainFrame(wx.Frame):
         """
         assert self._current_document is not None
 
-        WordInfoDialog(self, self._current_document.get_word_marking_data(), self._lines_by_word)
-
-    # noinspection PyUnusedLocal
     def _log_handler(self, event: wx.CommandEvent) -> None:
         """
         Show log by moving the divider up.
@@ -1394,7 +1382,6 @@ class MainFrame(wx.Frame):
         """
         self.move_log()
 
-    # noinspection PyUnusedLocal
     def _open_file_handler(self, event: wx.CommandEvent) -> None:
         """
         Open existing file for editing.
@@ -1411,7 +1398,6 @@ class MainFrame(wx.Frame):
             self._clear_editor()
             self._load_document(Path(dialog.GetPath()))
 
-    # noinspection PyUnusedLocal
     def _apply_indicators_handler(self, event: wx.CommandEvent) -> None:
         """
         Apply word repetition indicators into text.
@@ -1449,7 +1435,6 @@ class MainFrame(wx.Frame):
             # Give the button 250ms to display state change.
             wx.CallLater(250, self._apply_indicators)
 
-    # noinspection PyUnusedLocal
     def _handle_indicator_limits_selector_handler(self, event: wx.CommandEvent) -> None:
         """
         Handle changes to word repetition spin ctrls.
@@ -1499,7 +1484,6 @@ class MainFrame(wx.Frame):
             # Runs when text is changed and the tool is already active.
             self._apply_indicators()
         self._coloring_spinner.Stop()
-        self._word_data_thread = None
 
     def _word_list_handler(self, event: dv.DataViewEvent) -> None:
         """
@@ -1736,7 +1720,6 @@ class MainFrame(wx.Frame):
             self._main_text_field.IndicatorClearRange(visible_start_pos, clear_length)
         return visible_start_pos, visible_end_pos
 
-    # noinspection PyUnusedLocal
     def _main_text_field_key_handler(self, event: stc.StyledTextEvent) -> None:
         """
         Mark current line with highlight on any keypress. And display markers.
@@ -1786,7 +1769,6 @@ class MainFrame(wx.Frame):
                     self._word_data_thread = WordDataThread(self, self._current_document,
                                                             self._main_text_field.GetText())
 
-    # noinspection PyUnusedLocal
     def _on_autosave_timer_handler(self, event: wx.CommandEvent) -> None:
         """
         Auto save timer handler.
@@ -1798,7 +1780,6 @@ class MainFrame(wx.Frame):
         if self._current_document.is_modified():
             self._save_document(tests=False)
 
-    # noinspection PyUnusedLocal
     def _make_bold_handler(self, event: wx.CommandEvent) -> None:
         """
         Change text to bold.
@@ -1822,7 +1803,6 @@ class MainFrame(wx.Frame):
             self._apply_style_with_undo(start_pos, len(self._main_text_field.GetSelectedText()),
                                         Constants.style_map[Constants.style_bold])
 
-    # noinspection PyUnusedLocal
     def _make_italic_handler(self, event: wx.CommandEvent) -> None:
         """
         Change text to italic.
@@ -1912,10 +1892,6 @@ class MainFrame(wx.Frame):
         # Restart auto save timer.
         self._autosave_timer.Start(Constants.autosave_timer_delay, oneShot=True)
 
-        # Update line number column width.
-        self._main_text_field.SetMarginWidth(1, len(str(self._main_text_field.GetNumberOfLines())) * 12)
-
-    # noinspection PyUnusedLocal
     def _clear_styles_handler(self, event: wx.CommandEvent) -> None:
         """
         Change text to default style.
@@ -1929,7 +1905,6 @@ class MainFrame(wx.Frame):
         self._main_text_field.SetStyling(len(self._main_text_field.GetSelectedText()),
                                          Constants.style_map[Constants.style_default])
 
-    # noinspection PyUnusedLocal
     def _save_file_handler(self, event: wx.CommandEvent) -> None:
         """
         Save file.
@@ -1938,7 +1913,6 @@ class MainFrame(wx.Frame):
         """
         self._save_document()
 
-    # noinspection PyUnusedLocal
     def _save_as_file_handler(self, event: wx.CommandEvent) -> None:
         """
         Save file.
@@ -1947,7 +1921,6 @@ class MainFrame(wx.Frame):
         """
         self._save_document(save_as=True)
 
-    # noinspection PyUnusedLocal
     def _quit_handler(self, event: wx.CommandEvent) -> None:
         """
         Quit the program.
@@ -1958,7 +1931,6 @@ class MainFrame(wx.Frame):
             self._emergency_save()
         self.Close()
 
-    # noinspection PyUnusedLocal
     def _on_exit_handler(self, event: wx.CommandEvent) -> None:
         """
         Closing the window with X.
@@ -1979,7 +1951,6 @@ class MainFrame(wx.Frame):
         """
         AboutDialog(self)
 
-    # noinspection PyUnusedLocal
     def _on_statistics_timer_handler(self, event: wx.CommandEvent) -> None:
         """
         Statistics timer handler. Runs periodically. Runs a background thread that calculates text stats.
@@ -1993,7 +1964,6 @@ class MainFrame(wx.Frame):
             assert self._statistics_thread is not None
             self._statistics_thread.start()
 
-    # noinspection PyUnusedLocal
     def _clear_red_marks_handler(self, event: wx.CommandEvent) -> None:
         """
         Clear red marking from all marked lines.
@@ -2009,7 +1979,6 @@ class MainFrame(wx.Frame):
             self._set_title_modified()
             self._current_document.set_modified(True)
 
-    # noinspection PyUnusedLocal
     def _clear_yellow_marks_handler(self, event: wx.CommandEvent) -> None:
         """
         Clear yellow marking from all marked lines with errors.
@@ -2019,7 +1988,6 @@ class MainFrame(wx.Frame):
         assert self._main_text_field is not None
         self._main_text_field.MarkerDeleteAll(self._marker_yellow_line)
 
-    # noinspection PyUnusedLocal
     def _mark_line_red_handler(self, event: wx.CommandEvent) -> None:
         """
         Mark or unmark current line RED.

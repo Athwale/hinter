@@ -1953,16 +1953,16 @@ class MainFrame(wx.Frame):
 
     def _on_statistics_timer_handler(self, event: wx.CommandEvent) -> None:
         """
-        Statistics timer handler. Runs periodically. Runs a background thread that calculates text stats.
+        Statistics timer handler. Runs periodically. Runs a background process that calculates text stats.
         :param event: Not used.
         :return: None
         """
         assert self._main_text_field is not None
 
-        if self._statistics_thread is None or not self._statistics_thread.is_alive():
-            self._statistics_thread = StatisticsThread(self, self._main_text_field.GetText())
-            assert self._statistics_thread is not None
-            self._statistics_thread.start()
+        if self._statistics_process is None or not self._statistics_process.is_alive():
+            self._statistics_process = StatisticsProcess(self._main_text_field.GetText(), self._process_result_queue)
+            assert self._statistics_process is not None
+            self._statistics_process.start()
 
     def _clear_red_marks_handler(self, event: wx.CommandEvent) -> None:
         """
@@ -1998,6 +1998,21 @@ class MainFrame(wx.Frame):
         self._mark_line_red(self._main_text_field.LineFromPosition(self._main_text_field.GetCurrentPos()))
 
     # Methods---------------------------------------------------------------------------------------------------------------
+
+    def _cancel_search(self) -> None:
+        """
+        Clear and cancel search box.
+        :return: None
+        """
+        assert self._main_text_field is not None
+        assert self._search_text_field is not None
+        assert self._search_results is not None
+
+        self._found_last_index = 0
+        self._found_words.clear()
+        self._main_text_field.SetSelection(0, 0)
+        self._search_results.SetLabel(label=Strings.label_search_results.format(0, 0))
+        self._search_text_field.Clear()
 
     def _mark_line_red(self, line: int) -> None:
         """

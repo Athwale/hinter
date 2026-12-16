@@ -710,12 +710,14 @@ class MainFrame(wx.Frame):
         search_box.Add(self._search_button_up, 0, wx.LEFT | wx.CENTER, Constants.default_border)
         search_box.Add(self._search_button_down, 0, wx.LEFT | wx.CENTER, Constants.default_border)
         search_box.Add(self._search_results, 0, wx.LEFT | wx.CENTER, Constants.default_border)
+        panel_box.Add(self._panel_sort_a_z, 0, wx.LEFT | wx.CENTER, Constants.default_border)
 
         toolbar_horizontal_box.Add(coloring_repetitions_box, 0, Constants.default_border)
         toolbar_horizontal_box.Add(coloring_len_min_box, 0, wx.LEFT, Constants.default_border)
         toolbar_horizontal_box.Add(coloring_len_max_box, 0, wx.LEFT, Constants.default_border)
         toolbar_horizontal_box.Add(line_distance_box, 0, wx.LEFT, Constants.default_border)
         toolbar_horizontal_box.Add(search_box, 1, wx.LEFT, Constants.default_border)
+        toolbar_horizontal_box.Add(panel_box, 1, wx.LEFT | wx.EXPAND, Constants.default_border)
 
         top_panel_sizer = wx.BoxSizer(wx.VERTICAL)
         bottom_panel_sizer = wx.BoxSizer(wx.VERTICAL)
@@ -1552,6 +1554,15 @@ class MainFrame(wx.Frame):
             self._coloring_tool_off = True
         self._apply_indicators()
 
+    def _sort_order_handler(self, event: wx.CommandEvent) -> None:
+        """
+        Handle clicks for the side panel sorting order.
+        :param event: Not used.
+        :return: None
+        """
+        assert self._panel_sort_a_z is not None
+        self._apply_indicators()
+
     def _apply_indicators(self) -> None:
         """
         Apply indicators once the process calculations are made.
@@ -2113,18 +2124,32 @@ class MainFrame(wx.Frame):
             self._load_document(last_file)
         self._test_llm_connection()
 
-    def enable_editor(self) -> None:
+    def enable_editor(self, load_only: bool) -> None:
         """
         Enable all features of the editor.
+        :param load_only: Enable only the load document buttons.
         :return: None
         """
         assert self._toolbar is not None
         assert self._main_text_field is not None
         assert self._side_word_list is not None
         assert self._line_distance_selector is not None
+        assert self._panel_sort_a_z is not None
+        assert self._search_button_up is not None
+        assert self._search_button_down is not None
+        assert self._search_case is not None
+        assert self._search_text_field is not None
 
         self.Enable()
-        # These are enabled in a thread later when coloring calculations are done.
+        if load_only:
+            self._panel_sort_a_z.Disable()
+            self._search_button_down.Disable()
+            self._search_button_up.Disable()
+            self._search_case.Disable()
+            self._search_text_field.Disable()
+            return
+
+        # These are enabled later when coloring calculations are done.
         self._side_word_list.Disable()
         self._enable_indicator_controls(False)
 
@@ -2132,12 +2157,12 @@ class MainFrame(wx.Frame):
         self._line_distance_selector.Enable()
         for t in self._tools:
             if t.GetId() == wx.ID_APPLY:
-                # Skip the coloring tool, that is enabled by its own thread logic.
+                # Skip the coloring tool, that is enabled by its own process logic.
                 continue
             self._toolbar.EnableTool(t.GetId(), True)
         for i in self._menu_items:
             if i.GetId() == wx.ID_RESET or i.GetId() == self._id_ignored:
-                # These are enabled by the colorator thread finishing work.
+                # These are enabled by the colorator process finishing work.
                 continue
             i.Enable(True)
         self._ready = True

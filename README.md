@@ -16,10 +16,11 @@ sudo dnf install gcc-c++ gtk3-devel python3-devel
 
 ### Features
 Large file support +- 1000 pages.  
+Autosave.  
+Output cross compatible with LibreOffice.  
 Side notes.  
 Marking lines.  
 Automatic tests for names, duplicate words, common typos...  
 AI is not writing for you, it can not access the main file.  
 Distraction free writing.  
 Basic formatting. (This is a draft tool, final edit should be done in LibreOffice)  
-Output cross compatible with LibreOffice.

@@ -761,7 +761,6 @@ class MainFrame(wx.Frame):
         self._main_text_field.StyleSetSpec(2, Constants.style_italic)
         self._main_text_field.StyleSetSpec(3, Constants.style_bold_italic)
 
-        # todo use one with wx.stc.STC_INDIC_SQUIGGLE for spellcheck?
         # Indicators can be 0 - 31 = 32 total indicators.
         indicator_number = 0
         alpha = {1: 60, 2: 150}

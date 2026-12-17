@@ -1076,7 +1076,6 @@ class MainFrame(wx.Frame):
                 panel.set_checked(False)
                 self._word_list_handler(dv.DataViewEvent())
 
-    # noinspection PyUnusedLocal
     def _focus_to_search_handler(self, event: wx.CommandEvent) -> None:
         """
         Handles Ctrl+F shortcut to set focus into the search box.
@@ -1322,7 +1321,20 @@ class MainFrame(wx.Frame):
             assert self._notes_dialog is not None
             self._notes_dialog.Show()
 
-    # noinspection PyUnusedLocal
+    def _update_notes_indicator(self) -> None:
+        """
+        Update the notes indicator in the toolbar.
+        :return: None
+        """
+        assert self._current_document is not None
+        assert self._notes_indicator is not None
+
+        notes = self._current_document.get_notes()
+        if notes:
+            self._notes_indicator.SetLabelText(Strings.label_notes_exist.format(len(notes.splitlines())))
+        else:
+            self._notes_indicator.SetLabelText('')
+
     def _notes_closed_handler(self, event: wx.CommandEvent) -> None:
         """
         Process the notes dialog closing.
@@ -1330,6 +1342,7 @@ class MainFrame(wx.Frame):
         :return: None
         """
         self._notes_open = False
+        self._update_notes_indicator()
 
     def _notes_changed_handler(self, event: wx.CommandEvent) -> None:
         """
@@ -1341,6 +1354,7 @@ class MainFrame(wx.Frame):
 
         self._current_document.set_modified(True)
         self._set_title_modified()
+        self._update_notes_indicator()
 
     def _llm_test_handler(self, event: wx.CommandEvent) -> None:
         """
@@ -1375,6 +1389,7 @@ class MainFrame(wx.Frame):
         :return: None
         """
         assert self._current_document is not None
+        WordInfoDialog(self, self._word_counts, self._lines_by_word)
 
     def _log_handler(self, event: wx.CommandEvent) -> None:
         """
@@ -1850,6 +1865,9 @@ class MainFrame(wx.Frame):
         assert self._max_repeated_word_length_selector is not None
         assert self._min_repeated_word_length_selector is not None
         assert self._side_word_list is not None
+
+        if not self._ready:
+            return
 
         # The even contains a bit mask of what happened, we need to compare it with &.
         mod_type: int = event.GetModificationType()

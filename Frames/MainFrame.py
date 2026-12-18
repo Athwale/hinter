@@ -746,6 +746,7 @@ class MainFrame(wx.Frame):
         Init default stc styles.
         :return: None
         """
+        # TODO list buttons are misaligned???
         assert self._main_text_field is not None
         self._main_text_field.StyleSetFaceName(stc.STC_STYLE_DEFAULT, "Courier New")
         self._main_text_field.StyleSetSize(stc.STC_STYLE_DEFAULT, 12)
@@ -1970,7 +1971,20 @@ class MainFrame(wx.Frame):
             self._emergency_save()
         self.Destroy()
 
-    # noinspection PyUnusedLocal
+    def _finish_processes(self) -> None:
+        """
+        Terminate all subprocesses.
+        :return: None
+        """
+        for p in [self._load_file_process, self._save_file_process, self._statistics_process]:
+            if p is not None:
+                if p.is_alive():
+                    p.terminate()
+                    p.join()
+
+        if self._llm_thread is not None:
+            self._llm_thread.join()
+
     def _about_handler(self, event: wx.CommandEvent) -> None:
         """
         Show the About dialog.
@@ -2268,9 +2282,9 @@ class MainFrame(wx.Frame):
             return True
         return False
 
-    def text_statistics_callback(self, words: int) -> None:
+    def _text_statistics_callback(self, words: int) -> None:
         """
-        Thread callback for text statistics. Sets the status bar information.
+        Process callback for text statistics. Sets the status bar information.
         :param words: Number of words.
         :return: None
         """
@@ -2281,7 +2295,7 @@ class MainFrame(wx.Frame):
 
     def llm_response_callback(self, reply: List[str], error: bool) -> None:
         """
-        Thread callback for text statistics. Sets the status bar information.
+        Process callback for text statistics. Sets the status bar information.
         :param reply: Reply from LLM call.
         :param error: True if error occurred.
         :return: None
@@ -2360,22 +2374,68 @@ class MainFrame(wx.Frame):
         assert self._current_document is not None
         LoadFileThread(self, self._current_document)
 
-    def load_document_callback(self, exp: str) -> None:
+    def _start_queue_listener(self) -> None:
         """
-        Thread callback after loading a new document.
+        Start a background process for listening for process results in the queue and reacting to them.
         :return: None
         """
-        assert self._current_document is not None
+
+        # Processes have separate memory, giving current document to a process will not reflect the changes here.
+        # The process will get a copy. Changed copy must be sent back to the main thread.
+        def listen():
+            while True:
+                # Blocks until data arrive
+                process_id, payload = self._process_result_queue.get()
+                if process_id == Constants.process_id_load:
+                    # Payload: (Constants.process_id_load, ('<error>', document))
+                    wx.CallAfter(self._load_document_callback, payload[0], payload[1])
+                    if self._load_file_process is not None:
+                        self._load_file_process.join()
+                elif process_id == Constants.process_id_save:
+                    wx.CallAfter(self._save_document_callback, payload[0], payload[1], payload[2])
+                    if self._save_file_process is not None:
+                        self._save_file_process.join()
+                elif process_id == Constants.process_id_data:
+                    wx.CallAfter(self._receive_word_data_callback, payload[0], payload[1], payload[2], payload[3])
+                    if self._word_data_process is not None:
+                        self._word_data_process.join()
+                elif process_id == Constants.process_id_statistics:
+                    wx.CallAfter(self._text_statistics_callback, payload)
+                    if self._statistics_process is not None:
+                        self._statistics_process.join()
+
+        t = threading.Thread(target=listen, daemon=True)
+        t.start()
+
+    def _load_document_callback(self, exp: str, document: Document) -> None:
+        """
+        Process callback after loading a new document.
+        :param exp: Exception in case of an error.
+        :param document: Loaded document instance.
+        :return: None
+        """
         assert self._main_text_field is not None
         assert self._repetition_selector is not None
         assert self._min_repeated_word_length_selector is not None
         assert self._max_repeated_word_length_selector is not None
         assert self._line_distance_selector is not None
         assert self._side_word_border_sizer is not None
+        assert self._coloring_spinner is not None
 
         if exp:
             self._show_error_ok_dialog(exp)
+            self.enable_editor(load_only=True)
+            self.SetTitle(Strings.err_file_format)
             return
+
+        if not document:
+            self._show_error_ok_dialog(Strings.err_loading_document)
+            self.enable_editor(load_only=True)
+            self.SetTitle(Strings.err_file_format)
+            return
+
+        self._current_document = document
+        assert self._current_document is not None
 
         errors = self._current_document.get_errors()
         if errors:
@@ -2455,23 +2515,29 @@ class MainFrame(wx.Frame):
             destination = self._open_save_dialog()
 
         if destination:
-            self._waiting_dialog.Show()
-            self._waiting_dialog.start(saving=True)
             self._current_document.set_path(Path(destination))
+            self._current_document.set_checked_words(set(self._selected_words))
+            self._current_document.set_text_position(self._main_text_field.GetCurrentPos())
+            if self._marked_red_lines:
+                self._current_document.set_red_lines(self._marked_red_lines)
+            else:
+                self._current_document.set_red_lines({-1})
             # UTF-8 is needed because scintilla uses byte offsets for positions.
-            SaveFileThread(self, self._current_document, self._convert_document(),
-                           self._main_text_field.GetText().encode('utf-8'),
-                           self._line_distance_selector.GetValue(), tests)
+            self._save_file_process = SaveFileProcess(self._current_document, self._convert_document(),
+                                                      self._main_text_field.GetText().encode('utf-8'),
+                                                      self._line_distance_selector.GetValue(), tests,
+                                                      self._process_result_queue)
         else:
             # Canceled dialog.
             self._set_status_text(Strings.status_not_saved.format('canceled'), 0)
             return
 
-    def save_document_callback(self, save_result: bool, test_results: List[Tuple]) -> None:
+    def _save_document_callback(self, save_result: bool, test_results: List[Tuple], tests_run: bool) -> None:
         """
-        Thread callback after saving current document.
-        :param save_result: True if save was successful.
+        Process callback after saving current document.
+        :param save_result: True if operation was successful, tests not included.
         :param test_results: List of tuples with test results, type determined by report_... from Constants.
+        :param tests_run: True if tests were executed.
         :return: None
         """
         assert self._current_document is not None

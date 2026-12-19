@@ -1464,15 +1464,16 @@ class MainFrame(wx.Frame):
         if colorize_tool.IsToggled():
             self._apply_indicators()
 
-    # noinspection PyUnusedLocal
-    def receive_word_data_callback(self, plain_words: Dict[bytes, int],
-                                   spans_by_word: defaultdict[bytes, List[re.Match]],
-                                   lines_by_word: defaultdict[bytes, List[int]]) -> None:
+    def _receive_word_data_callback(self, plain_words: Dict[bytes, int],
+                                    spans_by_word: defaultdict[bytes, List[Tuple[int, int]]],
+                                    lines_by_word: defaultdict[bytes, List[int]],
+                                    updated_words: List[bytes]) -> None:
         """
-        Thread callback to receive repeated word indicator calculation results from a thread.
+        Process callback to receive repeated word indicator calculation results from a process.
         :param plain_words: Dictionary of words as bytes and the amount of each word.
         :param spans_by_word: Dictionary of words as bytes and a list of regex matches where the word is.
         :param lines_by_word: Unused. Dictionary of words as bytes and a list of lines where the word is.
+        :param updated_words: List of words that should currently be in the side list.
         :return: None
         """
         assert self._toolbar is not None
@@ -1486,6 +1487,7 @@ class MainFrame(wx.Frame):
         self._word_counts = plain_words
         self._spans_by_word = spans_by_word
         self._lines_by_word = lines_by_word
+        self._list_words = updated_words
 
         # Enable the coloring tool once we have data to show.
         self._toolbar.EnableTool(wx.ID_APPLY, True)
@@ -1506,7 +1508,7 @@ class MainFrame(wx.Frame):
         """
         Handle checkboxes in the side word list.
         This even fires after the checkbox has been changed.
-        :param event: Passed along.
+        :param event: Not used
         :return: None
         """
         assert self._side_word_list is not None
@@ -1788,12 +1790,12 @@ class MainFrame(wx.Frame):
         assert self._main_text_field is not None
         assert self._toolbar is not None
 
-        # Recalculate the coloring data if the thread is not running already.
+        # Recalculate the coloring data if the process is not running already.
         if self._current_document:
             if self._ready:
-                if self._word_data_thread is None or not self._word_data_thread.is_alive():
-                    self._word_data_thread = WordDataThread(self, self._current_document,
-                                                            self._main_text_field.GetText())
+                if self._word_data_process is None or not self._word_data_process.is_alive():
+                    self._word_data_process = WordDataProcess(self._list_words, self._main_text_field.GetText(),
+                                                              self._process_result_queue)
 
     def _on_autosave_timer_handler(self, event: wx.CommandEvent) -> None:
         """
@@ -1804,7 +1806,7 @@ class MainFrame(wx.Frame):
         assert self._current_document is not None
 
         if self._current_document.is_modified():
-            self._save_document(tests=False)
+            self._save_document(save_as=False, tests=False)
 
     def _make_bold_handler(self, event: wx.CommandEvent) -> None:
         """
@@ -1920,6 +1922,7 @@ class MainFrame(wx.Frame):
 
         # Restart auto save timer.
         self._autosave_timer.Start(Constants.autosave_timer_delay, oneShot=True)
+        self._update_line_number_column_width()
 
     def _clear_styles_handler(self, event: wx.CommandEvent) -> None:
         """

@@ -1939,11 +1939,11 @@ class MainFrame(wx.Frame):
 
     def _save_file_handler(self, event: wx.CommandEvent) -> None:
         """
-        Save file.
-        :param event: Not used
+        Save file and/or run tests.
+        :param event: Used to determine if the user pressed the tests button.
         :return: None
         """
-        self._save_document()
+        self._save_document(save_as=False, tests=True if event.GetId() == self._id_tests else False)
 
     def _save_as_file_handler(self, event: wx.CommandEvent) -> None:
         """
@@ -1951,7 +1951,7 @@ class MainFrame(wx.Frame):
         :param event: Not used
         :return: None
         """
-        self._save_document(save_as=True)
+        self._save_document(save_as=True, tests=False)
 
     def _quit_handler(self, event: wx.CommandEvent) -> None:
         """

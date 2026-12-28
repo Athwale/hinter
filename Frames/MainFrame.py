@@ -1512,6 +1512,8 @@ class MainFrame(wx.Frame):
         :return: None
         """
         assert self._side_word_list is not None
+        assert self._main_text_field is not None
+        assert self._current_document is not None
 
         self._selected_words.clear()
         for item in self._side_word_list.GetChildren():
@@ -1521,16 +1523,28 @@ class MainFrame(wx.Frame):
                 self._selected_words.append(item.get_word_instance().get_word())
                 if not item.get_word_instance().has_indicator():
                     if len(self._available_indicators) > 0:
-                        item.get_word_instance().set_indicator(self._available_indicators.pop())
+                        indicator = self._available_indicators.pop()
+                        item.get_word_instance().set_indicator(indicator,
+                                                               self._main_text_field.IndicatorGetForeground(indicator),
+                                                               self._main_text_field.IndicatorGetAlpha(indicator))
                     else:
                         item.get_word_instance().clear_indicator()
             else:
-                # Return indicator to magazine.
-                indicator = item.get_word_instance().get_indicator()
-                item.get_word_instance().clear_indicator()
-                if indicator > -1:
-                    self._available_indicators.add(indicator)
+                self._return_indicator_to_magazine(item)
+        self._set_title_modified()
+        self._current_document.set_modified(True)
         self._apply_indicators()
+
+    def _return_indicator_to_magazine(self, item: ListItemPanel) -> None:
+        """
+        Return unused indicator to the available indicators.
+        :param item: ListItemPanel
+        :return: None
+        """
+        indicator = item.get_word_instance().get_indicator()[0]
+        item.get_word_instance().clear_indicator()
+        if indicator > -1:
+            self._available_indicators.add(indicator)
 
     def _unselect_all_list(self) -> None:
         """
@@ -1538,16 +1552,15 @@ class MainFrame(wx.Frame):
         :return: None
         """
         assert self._side_word_list is not None
+        assert self._current_document is not None
 
         self._selected_words.clear()
+        self._set_title_modified()
+        self._current_document.set_modified(True)
         for item in self._side_word_list.GetChildren():
             item: ListItemPanel
             item.set_checked(False)
-            # Return indicator to magazine.
-            indicator = item.get_word_instance().get_indicator()
-            item.get_word_instance().clear_indicator()
-            if indicator > -1:
-                self._available_indicators.add(indicator)
+            self._return_indicator_to_magazine(item)
 
     def _list_buttons_handler(self, event: wx.CommandEvent) -> None:
         """
@@ -1557,6 +1570,7 @@ class MainFrame(wx.Frame):
         """
         assert self._side_word_list is not None
         assert self._main_text_field is not None
+        assert self._current_document is not None
 
         if event.GetId() == self._id_unselect_all_list and self._selected_words:
             self._unselect_all_list()

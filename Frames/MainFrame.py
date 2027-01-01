@@ -2102,6 +2102,14 @@ class MainFrame(wx.Frame):
         assert self._main_text_field is not None
         return self._main_text_field.GetSelectedText().strip().lower().lstrip('.').rstrip('.').lstrip(',').rstrip(',')
 
+    def _update_line_number_column_width(self) -> None:
+        """
+        Make sure the line number column can show all numbers.
+        :return: None
+        """
+        assert self._main_text_field is not None
+        self._main_text_field.SetMarginWidth(1, len(str(self._main_text_field.GetNumberOfLines())) * 12)
+
     def _clear_editor(self) -> None:
         """
         Clear the gui to default state.
@@ -2331,7 +2339,7 @@ class MainFrame(wx.Frame):
                 else:
                     self.post_message(f'{message}', Constants.msg_reply)
 
-    def append_styled_text(self, text: str, style: str) -> None:
+    def _append_styled_text(self, text: str, style: str) -> None:
         """
         Add text to text area with style.
         :param text: The text to add.
@@ -2345,7 +2353,7 @@ class MainFrame(wx.Frame):
         self._main_text_field.StartStyling(start_pos)
         self._main_text_field.SetStyling(len(text), Constants.style_map[style])
 
-    def append_new_line(self) -> None:
+    def _append_new_line(self) -> None:
         """
         Add new line to text area.
         :return: None
